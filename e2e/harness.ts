@@ -31,6 +31,8 @@ export interface Ingest {
   readonly preflights: () => number;
   /** Answer the next POST with this, instead of a 202. */
   respond(response: Scripted): void;
+  /** What `GET /v1/config` answers under `replay`; `{}` until set. */
+  configure(replay: Record<string, unknown>): void;
   close(): Promise<void>;
   waitFor(predicate: (r: Received[]) => boolean, timeoutMs?: number): Promise<Received[]>;
 }
@@ -40,7 +42,7 @@ export interface Site {
   close(): Promise<void>;
 }
 
-const bundle = (): string => readFileSync(new URL('../dist/vinktar.min.js', import.meta.url), 'utf8');
+const bundle = (name = 'vinktar.min.js'): string => readFileSync(new URL(`../dist/${name}`, import.meta.url), 'utf8');
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -52,11 +54,17 @@ export async function startIngest(): Promise<Ingest> {
   const script: Scripted[] = [];
   let preflights = 0;
   let hosted: string | null = null;
+  let config: Record<string, unknown> = {};
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://x');
+    if (req.method === 'GET' && url.pathname === '/v1/config') {
+      res.writeHead(200, { 'Content-Type': 'application/json', ...CORS }).end(JSON.stringify({ replay: config }));
+
+      return;
+    }
     if (hosted !== null && req.method === 'GET') {
-      if (url.pathname === '/vinktar.min.js') res.writeHead(200, { 'Content-Type': 'application/javascript' }).end(bundle());
+      if (url.pathname.endsWith('.min.js')) res.writeHead(200, { 'Content-Type': 'application/javascript' }).end(bundle(url.pathname.slice(1)));
       else res.writeHead(200, { 'Content-Type': 'text/html' }).end(hosted);
 
       return;
@@ -74,7 +82,14 @@ export async function startIngest(): Promise<Ingest> {
     }
     if (url.pathname.startsWith('/v1/')) {
       const raw = await body(req);
-      const text = req.headers['content-encoding'] === 'gzip' ? gunzipSync(raw).toString('utf8') : raw.toString('utf8');
+      // A replay segment: one JSON line, then gzip bytes of newline-delimited rrweb events.
+      const cut = raw.indexOf(0x0a);
+      const text =
+        url.pathname === '/v1/replay'
+          ? JSON.stringify({ meta: JSON.parse(raw.subarray(0, cut).toString('utf8')), events: gunzipSync(raw.subarray(cut + 1)).toString('utf8').split('\n').map((l) => JSON.parse(l)) })
+          : req.headers['content-encoding'] === 'gzip'
+            ? gunzipSync(raw).toString('utf8')
+            : raw.toString('utf8');
       const headers: Record<string, string> = {};
       for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers[k] = v;
       const next = script.shift() ?? { status: 202, body: { received: 1, rejected: 0, errors: [] } };
@@ -96,6 +111,9 @@ export async function startIngest(): Promise<Ingest> {
     received,
     preflights: () => preflights,
     respond: (response) => void script.push(response),
+    configure: (replay) => {
+      config = replay;
+    },
     close: () => new Promise((resolve) => server.close(() => resolve())),
     waitFor: async (predicate, timeoutMs = 5000) => {
       const started = Date.now();
@@ -122,8 +140,8 @@ export async function startSite(ingestUrl: string, extra = '', ingest?: Ingest, 
   let origin = '';
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://x');
-    if (url.pathname === '/vinktar.min.js') {
-      res.writeHead(200, { 'Content-Type': 'application/javascript' }).end(bundle());
+    if (url.pathname.endsWith('.min.js')) {
+      res.writeHead(200, { 'Content-Type': 'application/javascript' }).end(bundle(url.pathname.slice(1)));
 
       return;
     }

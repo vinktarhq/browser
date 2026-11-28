@@ -49,6 +49,7 @@ dropped.
 - [Where the ids are kept](#where-the-ids-are-kept)
 - [Identity](#identity)
 - [Errors](#errors)
+- [Session replay](#session-replay)
 - [Consent and privacy](#consent-and-privacy)
 - [Options](#options)
 - [The script tag](#the-script-tag)
@@ -285,6 +286,68 @@ keeps its `$metric_id`, so the latest per id is the value. About 5.5 kB, and onl
 | LCP | `$time_to_first_byte`, `$resource_load_delay`, `$resource_load_duration`, `$element_render_delay`, in ms |
 | INP | `$interaction_type` (`pointer` or `keyboard`), `$input_delay`, `$processing_duration`, `$presentation_delay`, in ms |
 
+## Session replay
+
+```ts
+import { init } from '@vinktarhq/browser';
+import { replay } from '@vinktarhq/browser/replay';
+init({ writeKey, integrations: [replay()] });
+```
+
+A recording of what the visitor saw and did, made from the page's DOM and its changes with
+[rrweb](https://github.com/rrweb-io/rrweb), not video. A minute of activity is typically tens of
+kilobytes. About 25 kB, and only if you import it.
+
+What it records is set per project in Vinktar, under the project's Session replay settings:
+the shares below, the shortest recording sent, masking, pages never recorded and events that start
+a recording. `replay()` reads them once per page load, before it records anything, so they change
+without a deploy. An option passed to `replay()` wins over the same setting; if the settings cannot
+be read, the options alone decide.
+
+Three ways a recording starts:
+
+- **From the first page view**, for the share of sessions in `sampleRate` (1 by default).
+- **On an error**, for the other sessions, in `onErrorSampleRate` (1 by default). The last minute
+  is kept in memory and nothing is sent until an exception is captured; the recording then starts
+  with that minute and goes on. A `captureMessage` does not start one. The minute carries across
+  full page loads in the same tab, so an error on the next page still sends what came before.
+- **On a trigger event**, for the same sessions, when the client tracks one of the project's
+  trigger events (`checkout_started`, say), with the minute before it.
+
+On a page the project never records, nothing is recorded; recording picks up on the next page,
+including a route change in a single-page app.
+
+Every error captured while a recording runs carries its `replay_id`, so the issue opens the
+recording at the moment it happened. Breadcrumbs (clicks, navigation, console, requests) go into the
+recording as well, and so do rage clicks (one element clicked three times within a second) and dead
+clicks (a link or button the page does not answer within seven seconds), which are also counted.
+
+| Option | Default | |
+|---|---|---|
+| `sampleRate` | `1` | Share of sessions recorded from the start, decided once per session |
+| `onErrorSampleRate` | `1` | Share of the others that start recording on an error |
+| `minimumDurationMs` | `5000` | Shorter recordings are not sent, unless an error started them |
+| `maskAllInputs` | `true` | Input values are masked; passwords always are |
+| `maskAllText` | `false` | Mask every piece of text on the page |
+| `blockSelector` | | More elements to record as an empty box, besides `.vk-block` |
+| `maskTextSelector` | | More elements whose text is masked, besides `.vk-mask` |
+
+In markup: `vk-block` (or `data-vk-block`) records an element as an empty box of the same size,
+`vk-mask` (`data-vk-mask`) masks its text, `vk-unmask` shows one again under `maskAllText` or
+`maskAllInputs`, and `vk-ignore` (`data-vk-ignore`) leaves its input events out. Masking happens in
+the browser; what is masked never leaves the page.
+
+Nothing is recorded for a visitor who is cookieless, has not answered a banner under
+`cookielessMode: 'on_reject'`, or opted out; an opt-out also drops what was held in memory. A
+recording belongs to one tab and one session: a reload continues it, a new session starts a new
+one. It pauses after five minutes without input, and it stops for good, rather than slow the page,
+at 10,000 DOM changes at once, at 20 MiB not yet sent, or when the server says the plan's
+recordings are used up. Browsers without `CompressionStream` are not recorded.
+
+From the script tag, add `data-replay` and the replay bundle loads from beside the main one, at the
+same version. `data-replay-sample-rate`, `data-replay-on-error-sample-rate`,
+`data-replay-mask-all-text` and `data-replay-mask-all-inputs` set the options.
+
 ## Consent and privacy
 
 ```ts
@@ -375,7 +438,7 @@ Every number is clamped to a sane range with a warning rather than taken as give
 | `initialScope` | `{}` | `{ tags, context }` for every error. |
 | `maxValueBytes` / `normalizeDepth` | `255` / `3` | The server's caps; cannot be raised. |
 | `includeRawStack` / `attachStacktrace` | `false` | Send the raw stack too; attach one to `captureMessage`. |
-| `integrations` | `[]` | See web vitals. |
+| `integrations` | `[]` | See web vitals and session replay. |
 | `beforeTrack` / `beforeSend` / `beforeBreadcrumb` | | A function or a list: return the value, or `null` to drop it. |
 | `onError` | | Called when the SDK itself fails at something. |
 | `logger` | console | `(level, message, data) => void`. |

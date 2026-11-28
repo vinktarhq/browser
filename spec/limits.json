@@ -93,5 +93,15 @@
       "gzip"
     ],
     "maxNameBytes": 64
+  },
+  "replay": {
+    "maxHeaderBytes": 16384,
+    "maxSegmentBytes": 1048576,
+    "maxInflatedBytes": 10485760,
+    "maxSegments": 2000,
+    "maxDurationMs": 86400000,
+    "clockWindowMs": 86400000,
+    "maxUrls": 25,
+    "maxUrlBytes": 2048
   }
 }

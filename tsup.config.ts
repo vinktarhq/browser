@@ -13,7 +13,7 @@ import { defineConfig } from 'tsup';
  */
 export default defineConfig([
   {
-    entry: { index: 'src/index.ts', 'web-vitals': 'src/web-vitals.ts' },
+    entry: { index: 'src/index.ts', 'web-vitals': 'src/web-vitals.ts', replay: 'src/replay.ts' },
     format: ['esm', 'cjs'],
     dts: true,
     sourcemap: true,
@@ -24,7 +24,7 @@ export default defineConfig([
     splitting: false,
   },
   {
-    entry: { vinktar: 'src/global.ts' },
+    entry: { vinktar: 'src/global.ts', 'vinktar-replay': 'src/replay-global.ts' },
     format: ['iife'],
     globalName: 'vinktarBundle',
     outExtension: () => ({ js: '.min.js' }),

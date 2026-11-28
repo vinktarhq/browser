@@ -205,3 +205,68 @@ test('close resolves with whether the last delivery was accepted', async ({ page
   });
   expect(accepted).toBe(true);
 });
+
+test.describe('replay', () => {
+  const REPLAY = `${PERSISTENT} data-replay data-replay-sample-rate="0"`;
+  const replays = (received: Received[]): Array<{ meta: Record<string, any>; events: Array<Record<string, any>> }> =>
+    received.filter((r) => r.path === '/v1/replay').map((r) => r.body as never);
+
+  test('sends the minute before an error, masked, and links the error to it', async ({ page }) => {
+    await open(page, '<input id="card" value="4242 4242 4242 4242"><button id="fail" onclick="throw new Error(\'checkout broke\')">Pay</button>', REPLAY);
+    await page.waitForFunction(() => (window as unknown as { __vinktar_client__?: unknown }).__vinktar_client__ !== undefined);
+    await page.waitForTimeout(500);
+    expect(replays(ingest.received)).toHaveLength(0);
+    await page.click('#fail');
+    const received = await ingest.waitFor((r) => replays(r).length >= 1 && r.some((x) => x.path === '/v1/errors'));
+    const [segment] = replays(received);
+    expect(segment!.meta['seq']).toBe(0);
+    expect(segment!.events.some((e) => e['type'] === 2)).toBe(true);
+    expect(JSON.stringify(segment!.events)).not.toContain('4242 4242');
+    const error = received.find((x) => x.path === '/v1/errors')!.body['errors'] as Array<Record<string, unknown>>;
+    expect(error[0]!['replay_id']).toBe(segment!.meta['replay_id']);
+  });
+
+  test('carries the buffer across a reload, so an error on the next page sends what came before', async ({ page }) => {
+    await open(page, '<p id="note">loaded</p><button id="fail" onclick="throw new Error(\'second page broke\')">Pay</button>', REPLAY);
+    await page.waitForFunction(() => (window as unknown as { __vinktar_client__?: unknown }).__vinktar_client__ !== undefined);
+    await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      document.getElementById('note')!.textContent = 'seen on the first page';
+    });
+    await page.waitForTimeout(300);
+    await page.reload();
+    await page.waitForFunction(() => (window as unknown as { __vinktar_client__?: unknown }).__vinktar_client__ !== undefined);
+    await page.waitForTimeout(500);
+    await page.click('#fail');
+    const received = await ingest.waitFor((r) => replays(r).length >= 1);
+    expect(JSON.stringify(replays(received)[0]!.events)).toContain('seen on the first page');
+  });
+
+  test('counts a click the page never answers as a dead click', async ({ page }) => {
+    await open(page, '<button id="noop">Does nothing</button>', `${PERSISTENT} data-replay data-replay-sample-rate="1"`);
+    await page.waitForFunction(() => (window as unknown as { __vinktar_client__?: unknown }).__vinktar_client__ !== undefined);
+    await page.waitForTimeout(500);
+    await page.click('#noop');
+    await page.waitForTimeout(7_500);
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    const received = await ingest.waitFor((r) => replays(r).reduce((n, s) => n + (s.meta['dead_clicks'] ?? 0), 0) >= 1, 10_000);
+    const custom = replays(received).flatMap((s) => s.events).filter((e) => e['type'] === 5 && e['data']['tag'] === 'vk.dead_click');
+    expect(custom[0]!['data']['payload']['selector']).toBe('button#noop');
+  });
+
+  test('stops rather than record a storm of DOM changes', async ({ page }) => {
+    await open(page, '', `${PERSISTENT} data-replay data-replay-sample-rate="1"`);
+    await page.waitForFunction(() => (window as unknown as { __vinktar_client__?: unknown }).__vinktar_client__ !== undefined);
+    await page.waitForTimeout(6_000);
+    await page.evaluate(() => {
+      const box = document.createElement('div');
+      for (let i = 0; i < 10_001; i += 1) box.appendChild(document.createElement('i'));
+      document.body.appendChild(box);
+    });
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await page.waitForTimeout(1_000);
+    const added = replays(ingest.received).flatMap((s) => s.events).filter((e) => e['type'] === 3 && e['data']['source'] === 0);
+    expect(added.every((e) => (e['data']['adds']?.length ?? 0) <= 10_000)).toBe(true);
+  });
+});

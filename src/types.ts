@@ -45,6 +45,29 @@ export interface IntegrationHost {
   readonly logger: { warn(message: string): void; debug(message: string): void };
   /** The `$pageview_id` of the latest pageview at `url`, or of the current one. */
   pageviewId(url?: string): string | undefined;
+  /** The ids and release to send with, and whether anything may be stored and sent right now. */
+  context(): HostContext;
+  /**
+   * Listen for `error` (an error about to be queued: the listener may set fields on it and return a
+   * function to run once it is queued), `crumb` (a breadcrumb kept), `event` (`{ name }` of an event
+   * queued) or `consent` (opt-in or opt-out).
+   */
+  on(name: 'error' | 'crumb' | 'event' | 'consent', listener: (value: Record<string, unknown>) => unknown): void;
+  /** POST a body to an ingest path as a CORS-simple request; the status, 0 when it never arrived. */
+  upload(path: string, body: Blob): Promise<number>;
+}
+
+export interface HostContext {
+  readonly sessionId: string;
+  readonly deviceId: string;
+  readonly userId: string | null;
+  readonly release: string;
+  readonly environment: string;
+  /** False when cookieless, before an on_reject answer, and after an opt-out. */
+  readonly persistent: boolean;
+  /** The ingest origin and the public write key, for a request of the integration's own. */
+  readonly host: string;
+  readonly writeKey: string;
 }
 
 /** An opt-in capability. `setup` returns its teardown. */

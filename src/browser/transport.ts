@@ -163,6 +163,14 @@ export class BrowserTransport implements Transport {
     }
   }
 
+  /** A Blob as it is, CORS-simple; keepalive while it fits, so it survives the page going away. */
+  post(endpoint: string, body: Blob): Promise<number> {
+    return natives.fetch!(this.simpleUrl(endpoint), { method: 'POST', body, keepalive: body.size <= KEEPALIVE_BODY_LIMIT, credentials: 'omit', redirect: 'manual' }).then(
+      (response) => response.status,
+      (error: unknown) => (markOwn(error), 0),
+    );
+  }
+
   private simpleUrl(endpoint: string): string {
     return `${this.options.host}${endpoint}?_k=${encodeURIComponent(this.options.writeKey)}`;
   }

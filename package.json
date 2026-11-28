@@ -36,7 +36,13 @@
       "import": "./dist/web-vitals.js",
       "require": "./dist/web-vitals.cjs"
     },
+    "./replay": {
+      "types": "./dist/replay.d.ts",
+      "import": "./dist/replay.js",
+      "require": "./dist/replay.cjs"
+    },
     "./vinktar.min.js": "./dist/vinktar.min.js",
+    "./vinktar-replay.min.js": "./dist/vinktar-replay.min.js",
     "./package.json": "./package.json"
   },
   "files": [
@@ -73,6 +79,7 @@
     "provenance": true
   },
   "dependencies": {
+    "@rrweb/record": "2.2.2",
     "web-vitals": "^6.2.3"
   }
 }

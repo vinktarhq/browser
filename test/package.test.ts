@@ -10,8 +10,8 @@ describe('package.json', () => {
     expect(VERSION).toBe(manifest['version']);
   });
 
-  it('has one runtime dependency, used only by the web-vitals entry', () => {
-    expect(Object.keys(manifest['dependencies'] as object)).toEqual(['web-vitals']);
+  it('has two runtime dependencies, each used only by its own entry', () => {
+    expect(Object.keys(manifest['dependencies'] as object).sort()).toEqual(['@rrweb/record', 'web-vitals']);
     expect(manifest['peerDependencies']).toBeUndefined();
   });
 

@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Session replay**, as `@vinktarhq/browser/replay` and `data-replay` on the script tag. A share of
+  sessions is recorded from the first page view, and the others start recording when an exception
+  is captured, with the minute before it. Errors carry the recording's `replay_id`, and breadcrumbs
+  go into the recording. Inputs are masked by default; `maskAllText`, `vk-block`, `vk-mask`,
+  `vk-unmask` and `vk-ignore` control the rest. Nothing is recorded without stored consent.
+- Replay reads the project's recording settings once per page load before it records: the shares
+  of sessions, the shortest recording sent, masking, pages never recorded and trigger events. An
+  option passed to `replay()` wins.
+- Trigger events start a recording, with the minute before it, as an error does. The minute before
+  an error carries across full page loads in the same tab.
+- Rage clicks and dead clicks go into the recording and are counted.
+- `addIntegration()` adds an integration after `init()`.
+- An integration's host gains `context()` (with the ingest host and write key),
+  `on('error' | 'crumb' | 'event' | 'consent')` and `upload()`.
+
+### Changed
+
+- The CDN bundle's size budget is 27.3 kB, up from 27 kB, for the hooks replay needs.
+
 ## 0.4.0
 
 Web analytics that count what a visitor actually saw, and a cookieless mode beside them. One change

@@ -30,6 +30,7 @@ function install(): void {
   const initInQueue = queued.some((call) => call[0] === 'init');
 
   if (script !== null && !initInQueue) facade.init(optionsFromAttributes(script));
+  if (script?.hasAttribute('data-replay')) loadReplay(script);
 
   for (const call of queued) {
     try {
@@ -54,6 +55,13 @@ function currentScript(): HTMLScriptElement | null {
   }
 
   return null;
+}
+
+/** The replay bundle from beside this one, at this version: an unversioned CDN path is pinned to it. */
+function loadReplay(script: HTMLScriptElement): void {
+  const tag = natives.document!.createElement('script');
+  tag.src = script.src.replace(/[^/]*$/, 'vinktar-replay.min.js').replace('/@vinktarhq/browser/', `/@vinktarhq/browser@${facade.VERSION}/`);
+  natives.document!.head.append(tag);
 }
 
 const BOOLEANS = [

@@ -93,6 +93,8 @@ export class Vinktar {
   private readonly normalizeOptions: NormalizeOptions;
   private readonly keys: { sup: string; attr: string };
   private readonly teardowns: Array<() => void> = [];
+  private host: IntegrationHost | null = null;
+  private readonly listeners: Array<[string, (value: Record<string, unknown>) => unknown]> = [];
 
   private tags: Record<string, string>;
   private context: Props;
@@ -363,11 +365,35 @@ export class Vinktar {
 
         return this.view?.id;
       },
+      context: () => ({
+        sessionId: this.getSessionId(),
+        deviceId: this.getDeviceId(),
+        userId: this.identity.userId,
+        release: this.o.release,
+        environment: this.o.environment,
+        persistent: this.stores.persistent && this.sending,
+        host: this.o.host,
+        writeKey: this.o.writeKey,
+      }),
+      on: (name, listener) => void this.listeners.push([name, listener]),
+      upload: (path, body) => this.transport.post(path, body),
     };
-    for (const integration of this.o.integrations) this.setupIntegration(integration, host);
+    this.host = host;
+    for (const integration of this.o.integrations) this.setupIntegration(integration);
   }
 
-  private setupIntegration(integration: Integration, host: IntegrationHost): void {
+  /** Add an integration after `init()`, as a script tag loaded later does. */
+  addIntegration(integration: Integration): void {
+    if (this.host !== null) this.setupIntegration(integration);
+  }
+
+  /** Tell the listeners for `name`; what each returns comes back, a throw as undefined. */
+  private fire(name: string, value: Record<string, unknown>): unknown[] {
+    return this.listeners.filter(([n]) => n === name).map(([, listener]) => attempt(() => listener(value), undefined));
+  }
+
+  private setupIntegration(integration: Integration): void {
+    const host = this.host!;
     try {
       const teardown = integration.setup(host);
       if (typeof teardown === 'function') this.teardowns.push(teardown);
@@ -447,6 +473,7 @@ export class Vinktar {
 
       return;
     }
+    this.fire('event', { name });
     this.afterCapture();
   }
 
@@ -784,6 +811,7 @@ export class Vinktar {
     }
 
     const final = this.o.beforeSend.length > 0 ? this.renormalizeError(hooked.value) : hooked.value;
+    const after = this.fire('error', final);
     if (!this.dispatcher.errors.push('error', final)) {
       this.drop('before_send', 'error');
       this.logger.warn('an error was dropped: beforeSend returned something that cannot be sent (a BigInt, a cycle, or a promise)');
@@ -791,6 +819,7 @@ export class Vinktar {
       return '';
     }
     this.persist();
+    for (const then of after) if (typeof then === 'function') attempt(then as () => void, undefined);
     // Errors go now: the page that produced one may be about to go away.
     void this.flush();
 
@@ -805,6 +834,7 @@ export class Vinktar {
       const hooked = runHooks(this.o.beforeBreadcrumb, shaped);
       if (hooked.value === null) return;
       this.crumbs.add(hooked.value);
+      this.fire('crumb', hooked.value as unknown as Record<string, unknown>);
     });
   }
 
@@ -892,6 +922,7 @@ export class Vinktar {
       this.identity.setConsent(false);
       this.logger.debug('opted out');
     });
+    this.fire('consent', {});
   }
 
   optIn(): void {
@@ -922,6 +953,7 @@ export class Vinktar {
       this.identity.setConsent(true);
       this.logger.debug('opted in');
     });
+    this.fire('consent', {});
   }
 
   hasOptedOut(): boolean {

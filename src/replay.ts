@@ -134,7 +134,7 @@ class Recorder {
   private readonly onPark = (): void => {
     if (this.mode !== 'buffer' || this.bytes === 0 || this.bytes > PARK_BYTES) return;
     try {
-      natives.window?.sessionStorage.setItem(PARKED_KEY, JSON.stringify({ s: this.context.sessionId, id: this.id, lines: this.lines }));
+      natives.window?.sessionStorage.setItem(PARKED_KEY, JSON.stringify({ s: this.context.sessionId, id: this.id, lines: this.lines, n: [this.clicks, this.keys, this.errors, this.rage, this.dead, this.active.take(Date.now())], u: this.urls }));
     } catch {
       // Over the storage quota: the next page starts with an empty buffer.
     }
@@ -410,10 +410,19 @@ class Recorder {
     try {
       const raw = natives.window?.sessionStorage.getItem(PARKED_KEY) ?? null;
       natives.window?.sessionStorage.removeItem(PARKED_KEY);
-      const parked = raw === null ? null : (JSON.parse(raw) as { s?: unknown; id?: unknown; lines?: unknown });
+      const parked = raw === null ? null : (JSON.parse(raw) as { s?: unknown; id?: unknown; lines?: unknown; n?: unknown; u?: unknown });
       if (parked?.s !== session || parked.id !== this.id || !Array.isArray(parked.lines)) return;
       this.lines = parked.lines.filter((line): line is string => typeof line === 'string');
       this.bytes = this.lines.reduce((n, line) => n + line.length, 0);
+      // The previous page's counts and pages belong to the same segment 0.
+      const n = Array.isArray(parked.n) ? parked.n.map((v) => (typeof v === 'number' && v > 0 ? v : 0)) : [];
+      const at = (i: number): number => n[i] ?? 0;
+      [this.clicks, this.keys, this.errors, this.rage, this.dead] = [at(0), at(1), at(2), at(3), at(4)];
+      this.active.add(at(5));
+      const pages = Array.isArray(parked.u) ? parked.u.filter((url): url is string => typeof url === 'string') : [];
+      const here = this.urls;
+      this.urls = [];
+      for (const url of [...pages, ...here]) this.url(url);
     } catch {
       // A buffer that cannot be read is a buffer that starts empty.
     }

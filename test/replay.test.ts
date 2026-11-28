@@ -266,9 +266,12 @@ describe('replay', () => {
   });
 
   it('carries the buffer into the next page of the tab, so an error there sends what came before', async () => {
+    document.body.innerHTML = '<button id="coupon">Apply coupon</button>';
     const first = make(BUFFER);
     await settle();
     first.addBreadcrumb({ category: 'custom', message: 'on page one' });
+    const coupon = document.getElementById('coupon')!;
+    for (let i = 0; i < 3; i += 1) coupon.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await settle();
     hide();
     await first.close();
@@ -280,6 +283,9 @@ describe('replay', () => {
     expect(segments).toHaveLength(1);
     const crumbs = segments[0]!.events.filter((e) => e['type'] === 5 && e['data']['tag'] === 'vk.crumb').map((e) => e['data']['payload']['message']);
     expect(crumbs).toContain('on page one');
+    // The first page's clicks are counted in the segment that carries them.
+    expect(segments[0]!.meta['clicks']).toBe(3);
+    expect(segments[0]!.meta['rage_clicks']).toBe(1);
   });
 
   it('counts three quick clicks on one element as a rage click', async () => {

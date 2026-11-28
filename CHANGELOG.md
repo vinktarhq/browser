@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
+
+Session replay: a recording of what a visitor saw and did, rebuilt from the page and its changes,
+never video. Nothing changes for an app that does not import it.
 
 ### Added
 

@@ -189,6 +189,32 @@ describe('replay', () => {
     expect(crumbs.map((e) => e['data']['payload']['message'])).toContain('checkout opened');
   });
 
+  it('never carries a query string or a hash, not in the meta event, the breadcrumbs or the list of pages', async () => {
+    history.replaceState(null, '', '/renew?key=SECRET-1#code=SECRET-2');
+    make(SESSION);
+    document.body.innerHTML = '<p>page</p>';
+    await settle();
+    history.pushState(null, '', '/app?id_token=SECRET-3');
+    await settle();
+    hide();
+    await settle();
+    expect(segments.length).toBeGreaterThan(0);
+    expect(segments.flatMap((s) => s.meta['urls'] as string[])).toEqual(expect.arrayContaining(['http://localhost:3000/renew', 'http://localhost:3000/app']));
+    expect(JSON.stringify(segments)).not.toContain('SECRET');
+  });
+
+  it('lists pages without their query even when breadcrumbs may keep it', async () => {
+    make(SESSION, { sendDefaultPii: true, autoPageviews: true });
+    document.body.innerHTML = '<p>page</p>';
+    await settle();
+    history.pushState(null, '', '/app?plan=pro');
+    await settle();
+    hide();
+    await settle();
+    expect(segments.flatMap((s) => s.meta['urls'] as string[])).toContain('http://localhost:3000/app');
+    expect(segments.flatMap((s) => s.meta['urls'] as string[]).join()).not.toContain('plan=pro');
+  });
+
   it('masks input values by default', async () => {
     document.body.innerHTML = '<input id="email" value="ada@example.com">';
     make(SESSION);

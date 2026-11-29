@@ -96,6 +96,9 @@ export function replay(options: ReplayOptions = {}): Integration {
   };
 }
 
+/** An address up to its query string or hash, which can hold a token. */
+const withoutQuery = (href: string): string => href.split(/[?#]/, 1)[0] ?? '';
+
 class Recorder {
   private mode: Mode | null = null;
   private stopRecording: (() => void) | undefined;
@@ -300,7 +303,11 @@ class Recorder {
         const count = (d['adds']?.length ?? 0) + (d['removes']?.length ?? 0) + (d['texts']?.length ?? 0) + (d['attributes']?.length ?? 0);
         if (count > MAX_MUTATIONS) return this.stop(`more than ${MAX_MUTATIONS} DOM changes at once`);
       }
-      if (event.type === META && typeof event.data?.['href'] === 'string') this.url(event.data['href']);
+      if (event.type === META && typeof event.data?.['href'] === 'string') {
+        // Before anything keeps it: a page's query or hash can hold a token.
+        event.data['href'] = withoutQuery(event.data['href']);
+        this.url(event.data['href']);
+      }
       if (this.lastInput === 0) this.lastInput = now;
 
       const line = JSON.stringify(event);
@@ -518,7 +525,7 @@ class Recorder {
   }
 
   private url(href: string): void {
-    const url = href.slice(0, MAX_URL_BYTES);
+    const url = withoutQuery(href).slice(0, MAX_URL_BYTES);
     if (this.urls[this.urls.length - 1] !== url && this.urls.length < MAX_URLS) this.urls.push(url);
   }
 

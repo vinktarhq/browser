@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.1
+
+### Security
+
+- **A recording no longer carries a page's query string or hash.** 0.5.0 put the full address of
+  each page into the recording and its list of pages, so a token in the address went with it.
+  `excludedPages` still matches on the path.
+- **`$referrer` and `$initial_referrer` are cut to origin and path**, as `$current_url` already was.
+  A first referrer stored by an earlier version is cut when it is next sent. `sendDefaultPii: true`
+  keeps the query.
+
+### Changed
+
+- The ESM bundle's size budget is 26.1 kB, up from 26 kB, which 0.5.0 had already filled.
+
 ## 0.5.0
 
 Session replay: a recording of what a visitor saw and did, rebuilt from the page and its changes,

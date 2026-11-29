@@ -236,6 +236,38 @@ describe('web analytics', () => {
     expect((views[0]!['context'] as Record<string, unknown>)['$current_url']).toBe('http://localhost:3000/en/');
   });
 
+  it('keeps the referrer without its query, unless PII is allowed', async () => {
+    const came = 'https://admin.example.com/app?id_token=SECRET#x';
+    Object.defineProperty(document, 'referrer', { value: came, configurable: true });
+    try {
+      const client = make({ ...COOKIELESS });
+      await tick(5);
+      await client.flush();
+      const view = named('$pageview')[0]!;
+      expect((view['context'] as Record<string, unknown>)['$referrer']).toBe('https://admin.example.com/app');
+      expect(JSON.stringify(view)).not.toContain('SECRET');
+    } finally {
+      Object.defineProperty(document, 'referrer', { value: '', configurable: true });
+    }
+  });
+
+  it('drops the query from a first referrer an earlier version stored', async () => {
+    Object.defineProperty(document, 'referrer', { value: 'https://admin.example.com/app?id_token=SECRET', configurable: true });
+    try {
+      const before = make({ ...BASE, autoPageviews: false, sendDefaultPii: true });
+      before.track('one');
+      await before.flush();
+      await before.close();
+      const after = make({ ...BASE, autoPageviews: false });
+      after.track('two');
+      await after.flush();
+      expect(payload(named('one')[0])['$initial_referrer']).toContain('SECRET');
+      expect(payload(named('two')[0])['$initial_referrer']).toBe('https://admin.example.com/app');
+    } finally {
+      Object.defineProperty(document, 'referrer', { value: '', configurable: true });
+    }
+  });
+
   it('counts a back/forward-cache restore, and gives an in-app pageview the previous page as referrer', async () => {
     const client = make({ ...COOKIELESS });
     await tick(5);

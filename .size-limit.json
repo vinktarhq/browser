@@ -1,5 +1,5 @@
 [
-  { "name": "ESM (import, brotli)", "path": "dist/index.js", "limit": "26 kB", "import": "{ init }" },
+  { "name": "ESM (import, brotli)", "path": "dist/index.js", "limit": "26.1 kB", "import": "{ init }" },
   { "name": "CDN bundle (brotli)", "path": "dist/vinktar.min.js", "limit": "27.3 kB" },
   { "name": "web-vitals (brotli)", "path": "dist/web-vitals.js", "limit": "6 kB" },
   { "name": "replay (brotli)", "path": "dist/replay.js", "limit": "30 kB" },

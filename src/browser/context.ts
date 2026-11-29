@@ -1,3 +1,4 @@
+import { stripUrl } from './crumbs.js';
 import { truncateToBytes } from '../core/bytes.js';
 import type { Props } from '../core/normalize.js';
 import { parseJson } from '../core/normalize.js';
@@ -59,14 +60,17 @@ export function maskClickIds(href: string): string {
   }
 }
 
-export function referrer(): { referrer: string; domain: string } {
-  const ref = natives.document?.referrer ?? '';
-  if (ref === '') return { referrer: DIRECT, domain: DIRECT };
+/** Where the visitor came from, without its query unless PII is allowed. */
+export function referrer(sendDefaultPii: boolean): { referrer: string; domain: string } {
+  const referrer = stripUrl(natives.document?.referrer || DIRECT, sendDefaultPii);
+  let domain = DIRECT;
   try {
-    return { referrer: ref, domain: new URL(ref).hostname };
+    domain = new URL(referrer).hostname;
   } catch {
-    return { referrer: ref, domain: DIRECT };
+    // Direct, or an address that is not one.
   }
+
+  return { referrer, domain };
 }
 
 export function campaign(): Props {
@@ -90,7 +94,7 @@ export function campaign(): Props {
 export function pageContext(options: ContextOptions): Props {
   const win = natives.window;
   const doc = natives.document;
-  const ref = referrer();
+  const ref = referrer(options.sendDefaultPii);
   const out: Props = {
     $current_url: currentUrl(options.sendDefaultPii),
     $referrer: ref.referrer,
@@ -131,9 +135,14 @@ export function pageContext(options: ContextOptions): Props {
  */
 export function initialAttribution(store: Store, key: string, sendDefaultPii: boolean): Props {
   const stored = parseJson(store.get(key)) as Props | undefined;
-  if (typeof stored === 'object' && stored !== null) return stored;
+  if (typeof stored === 'object' && stored !== null) {
+    // 0.5.0 and earlier stored the query with it.
+    stored['$initial_referrer'] = stripUrl(`${stored['$initial_referrer'] ?? DIRECT}`, sendDefaultPii);
 
-  const ref = referrer();
+    return stored;
+  }
+
+  const ref = referrer(sendDefaultPii);
   const attribution: Props = {
     $initial_referrer: ref.referrer,
     $initial_referring_domain: ref.domain,

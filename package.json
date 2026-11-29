@@ -1,6 +1,6 @@
 {
   "name": "@vinktarhq/browser",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Vinktar for the browser: product analytics and error tracking in one small bundle.",
   "keywords": [
     "vinktar",
